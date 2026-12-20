@@ -52,7 +52,7 @@ let html = null;
     const show = () => { const g = done.reduce((a, b) => a + b, 0); $('fill').style.width = (g / M.size * 100).toFixed(1) + '%'; say('Загрузка ' + Math.floor(g / M.size * 100) + '% (' + (g / 1e6).toFixed(0) + ' из ' + (M.size / 1e6).toFixed(0) + ' МБ)'); };
     // части хранятся в браузере: со второго раза игра открывается сразу
     let C = null; try { const name = 'kb2-' + M.v; C = await caches.open(name); for (const k of await caches.keys()) if (k.startsWith('kb2-') && k !== name) caches.delete(k); } catch { C = null; }
-    const one = async i => { const url = `game-${i + 1}.bin`; const hit = C && await C.match(url); if (hit) { parts[i] = new Uint8Array(await hit.arrayBuffer()); done[i] = parts[i].length; show(); return; }
+    const one = async i => { const url = `${M.dir ? M.dir + "/" : ""}game-${i + 1}.bin`; const hit = C && await C.match(url); if (hit) { parts[i] = new Uint8Array(await hit.arrayBuffer()); done[i] = parts[i].length; show(); return; }
       for (let t = 0; ; t++) { try { const r = await fetch(url); if (!r.ok) throw new Error('нет части ' + (i + 1)); const rd = r.body.getReader(), ch = []; done[i] = 0;
         for (;;) { const { done: end, value } = await rd.read(); if (end) break; ch.push(value); done[i] += value.length; show(); }
         const b = new Uint8Array(done[i]); let o = 0; for (const c of ch) { b.set(c, o); o += c.length; } parts[i] = b; if (C) C.put(url, new Response(b)).catch(() => {}); return; } catch (e) { if (t >= 2) throw e; await new Promise(r => setTimeout(r, 1500)); } } };
