@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KICKBACK 2</title>
+<meta name="description" content="KICKBACK 2: браузерная игра с открытым городом у моря. Отдай Барону $200 000 и живи спокойно.">
+<meta property="og:title" content="KICKBACK 2 уже вышла">
+<meta property="og:description" content="Открытый город у моря, аэропорт, самолёты, катера и копы. Играй прямо в браузере.">
+<meta property="og:image" content="cover.jpg">
+<style>
+  :root { --cream: #f6e7cf; --red: #e5482f; --ink: #1a1210; --gold: #f2b65a; --d: Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif; --f: "Avenir Next", "Helvetica Neue", Arial, sans-serif; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { background: var(--ink) url(cover.jpg) center / cover; color: var(--cream); font-family: var(--f); overflow: hidden; }
+  .shade { position: fixed; inset: 0; background: linear-gradient(90deg, #1a1210f0 0%, #1a1210b0 45%, #1a121022 100%); }
+  main { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: 8vh 6vw; max-width: 900px; }
+  .tag { align-self: flex-start; font: 400 min(3vh, 24px) var(--d); letter-spacing: .18em; text-transform: uppercase; background: var(--gold); color: var(--ink); padding: .2em .7em; transform: skewX(-12deg) rotate(-2deg); }
+  h1 { font: 400 min(17vw, 24vh, 200px) / .82 var(--d); text-transform: uppercase; margin: 3vh 0 2.4vh; display: flex; align-items: flex-end; gap: .06em; }
+  h1 i { font-style: normal; background: var(--red); padding: 0 .1em; transform: skewX(-8deg); display: inline-block; }
+  p { font-size: min(2.8vh, 22px); line-height: 1.4; max-width: 560px; }
+  p b { color: var(--gold); }
+  .bar { height: 8px; width: min(560px, 82vw); background: #f6e7cf33; margin: 4vh 0 1.4vh; transform: skewX(-20deg); }
+  .bar i { display: block; height: 100%; width: 0; background: var(--red); transition: width .25s; }
+  .msg { font-size: min(2.2vh, 17px); opacity: .85; min-height: 1.4em; }
+  button { margin-top: 3vh; align-self: flex-start; font: 400 min(5.4vh, 44px) var(--d); text-transform: uppercase; border: 0; background: var(--cream); color: var(--ink); padding: .16em 1.4em; transform: skewX(-12deg); cursor: pointer; transition: transform .2s, background .2s; }
+  button:hover { background: var(--gold); transform: skewX(-12deg) scale(1.05); }
+  button:disabled { opacity: .45; cursor: wait; transform: skewX(-12deg); background: var(--cream); }
+  .keys { margin-top: 3vh; font-size: min(1.9vh, 14px); opacity: .7; }
+  .keys kbd { font: inherit; border: 1px solid #f6e7cf66; padding: 0 .4em; border-radius: 3px; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 10; display: none; background: #000; }
+</style>
+</head>
+<body>
+<div class="shade"></div>
+<main>
+  <span class="tag">Уже вышла · на 21 день раньше</span>
+  <h1>KICKBACK<i>2</i></h1>
+  <p>Ты должен Барону <b>$200 000</b>. Открытый город у моря, аэропорт и самолёты, катера, копы и закат. Играй прямо в браузере, на компьютере.</p>
+  <div class="bar"><i id="fill"></i></div>
+  <div class="msg" id="msg">Готовлю игру…</div>
+  <button id="go" disabled>Играть</button>
+  <div class="keys"><kbd>WASD</kbd> ходьба и руль · <kbd>Мышь</kbd> камера · <kbd>E</kbd> сесть, выйти · <kbd>Esc</kbd> пауза</div>
+</main>
+<iframe id="g" allow="fullscreen; pointer-lock; autoplay; gamepad" allowfullscreen></iframe>
+<script>
+const $ = id => document.getElementById(id), say = t => $('msg').textContent = t;
+let html = null;
+(async () => {
+  try {
+    const M = await (await fetch('game.json', { cache: 'no-store' })).json(), done = new Array(M.parts).fill(0), parts = new Array(M.parts);
+    const show = () => { const g = done.reduce((a, b) => a + b, 0); $('fill').style.width = (g / M.size * 100).toFixed(1) + '%'; say('Загрузка ' + Math.floor(g / M.size * 100) + '% (' + (g / 1e6).toFixed(0) + ' из ' + (M.size / 1e6).toFixed(0) + ' МБ)'); };
+    // части хранятся в браузере: со второго раза игра открывается сразу
+    let C = null; try { const name = 'kb2-' + M.v; C = await caches.open(name); for (const k of await caches.keys()) if (k.startsWith('kb2-') && k !== name) caches.delete(k); } catch { C = null; }
+    const one = async i => { const url = `game-${i + 1}.bin`; const hit = C && await C.match(url); if (hit) { parts[i] = new Uint8Array(await hit.arrayBuffer()); done[i] = parts[i].length; show(); return; }
+      for (let t = 0; ; t++) { try { const r = await fetch(url); if (!r.ok) throw new Error('нет части ' + (i + 1)); const rd = r.body.getReader(), ch = []; done[i] = 0;
+        for (;;) { const { done: end, value } = await rd.read(); if (end) break; ch.push(value); done[i] += value.length; show(); }
+        const b = new Uint8Array(done[i]); let o = 0; for (const c of ch) { b.set(c, o); o += c.length; } parts[i] = b; if (C) C.put(url, new Response(b)).catch(() => {}); return; } catch (e) { if (t >= 2) throw e; await new Promise(r => setTimeout(r, 1500)); } } };
+    let next = 0; await Promise.all(Array.from({ length: 6 }, async () => { while (next < M.parts) await one(next++); }));
+    say('Распаковываю…'); html = await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    $('fill').style.width = '100%'; say('Готово'); $('go').disabled = false; $('go').focus();
+  } catch (err) { say('Не вышло загрузить: ' + err.message + '. Обнови страницу.'); }
+})();
+$('go').onclick = () => {
+  if (!html) return; const f = $('g'); f.style.display = 'block'; const d = f.contentDocument; d.open(); d.write(html); d.close(); html = null; f.contentWindow.focus();
+};
+</script>
+</body>
+</html>
