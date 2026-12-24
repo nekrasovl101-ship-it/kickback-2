@@ -48,15 +48,15 @@ const $ = id => document.getElementById(id), say = t => $('msg').textContent = t
 let html = null;
 (async () => {
   try {
-    const meta = async () => { for (let t = 0; ; t++) try { return await (await fetch('game.json', { cache: 'no-store' })).json(); } catch (e) { if (t >= 15) throw e; await new Promise(r => setTimeout(r, 200 + t * 150)); } }; const M = await meta(), done = new Array(M.parts).fill(0), parts = new Array(M.parts);
+    const meta = async () => { for (let t = 0; ; t++) try { return await (await fetch('game.json', { cache: 'no-store' })).json(); } catch (e) { if (t >= 15) throw e; await new Promise(r => setTimeout(r, 200 + t * 150)); } }; const M = await meta(), F = M.files, done = new Array(F.length).fill(0), parts = new Array(F.length); M.size = M.total;
     const show = () => { const g = done.reduce((a, b) => a + b, 0); $('fill').style.width = (g / M.size * 100).toFixed(1) + '%'; say('Загрузка ' + Math.floor(g / M.size * 100) + '% (' + (g / 1e6).toFixed(0) + ' из ' + (M.size / 1e6).toFixed(0) + ' МБ)'); };
-    // части хранятся в браузере: со второго раза игра открывается сразу
-    let C = null; try { const name = 'kb2-' + M.v; C = await caches.open(name); for (const k of await caches.keys()) if (k.startsWith('kb2-') && k !== name) caches.delete(k); } catch { C = null; }
-    const one = async i => { const url = `${M.dir ? M.dir + "/" : ""}game-${i + 1}.bin`; const hit = C && await C.match(url); if (hit) { parts[i] = new Uint8Array(await hit.arrayBuffer()); done[i] = parts[i].length; show(); return; }
-      for (let t = 0; ; t++) { try { const r = await fetch(url); if (!r.ok) throw new Error('нет части ' + (i + 1)); const rd = r.body.getReader(), ch = []; done[i] = 0;
-        for (;;) { const { done: end, value } = await rd.read(); if (end) break; ch.push(value); done[i] += value.length; show(); }
-        const b = new Uint8Array(done[i]); let o = 0; for (const c of ch) { b.set(c, o); o += c.length; } parts[i] = b; if (C) C.put(url, new Response(b)).catch(() => {}); return; } catch (e) { if (t >= 20) throw e; await new Promise(r => setTimeout(r, 200 + t * 200)); } } };
-    let next = 0; await Promise.all(Array.from({ length: 6 }, async () => { while (next < M.parts) await one(next++); }));
+    // части хранятся в браузере и между версиями: после обновления игры скачивается только новое
+    let C = null; try { C = await caches.open('kb2-parts'); const keep = new Set(F.map(f => new URL(f[0], location.href).href)); for (const n of await caches.keys()) if (n.startsWith('kb2-')) { const c = await caches.open(n); for (const q of await c.keys()) if (!keep.has(q.url)) await c.delete(q); } } catch { C = null; }
+    const one = async i => { const [url, use, full] = F[i]; const hit = C && await caches.match(url).catch(() => null); if (hit) { const b = new Uint8Array(await hit.arrayBuffer()); if (b.length === full) { parts[i] = b.subarray(0, use); done[i] = full; show(); return; } }
+      for (let t = 0; ; t++) { const ac = new AbortController(); let idle; const alive = () => { clearTimeout(idle); idle = setTimeout(() => ac.abort(), 25000); }; try { alive(); const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error('нет части ' + (i + 1)); const rd = r.body.getReader(), ch = []; done[i] = 0;
+        for (;;) { const { done: end, value } = await rd.read(); if (end) break; alive(); ch.push(value); done[i] += value.length; show(); }
+        clearTimeout(idle); if (done[i] !== full) throw new Error('часть ' + (i + 1) + ' пришла не целиком'); const b = new Uint8Array(full); let o = 0; for (const c of ch) { b.set(c, o); o += c.length; } parts[i] = b.subarray(0, use); if (C) C.put(url, new Response(b)).catch(() => {}); return; } catch (e) { clearTimeout(idle); if (t >= 20) throw e; await new Promise(r => setTimeout(r, 200 + t * 200)); } } };
+    let next = 0; await Promise.all(Array.from({ length: 6 }, async () => { while (next < F.length) await one(next++); }));
     say('Распаковываю…'); html = await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))).text();
     $('fill').style.width = '100%'; say('Готово'); $('go').disabled = false; $('go').focus();
   } catch (err) { say('Не вышло загрузить: ' + err.message + '. Обнови страницу.'); }
